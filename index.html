@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bite's - بايتس | نظام الطلبات</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; }
+        body { display: flex; background-color: #f4f4f7; color: #333; height: 100vh; overflow: hidden; }
+        
+        .main-container { flex: 1; display: flex; flex-direction: column; height: 100%; overflow-y: auto; padding: 20px; }
+        .sidebar-cart { width: 400px; background: #fff; border-left: 1px solid #ddd; display: flex; flex-direction: column; height: 100%; padding: 20px; box-shadow: -2px 0 10px rgba(0,0,0,0.05); }
+        
+        header { display: flex; justify-content: space-between; align-items: center; background: #ff5722; color: #fff; padding: 15px 25px; border-radius: 12px; margin-bottom: 20px; }
+        .header-btns { display: flex; gap: 10px; }
+        .nav-btn { background: #fff; color: #ff5722; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: bold; text-decoration: none; font-size: 14px; }
+        
+        .panel { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); border: 1px solid #eee; }
+        .panel h2 { color: #ff5722; margin-bottom: 15px; font-size: 18px; border-bottom: 2px solid #ff5722; padding-bottom: 5px; width: fit-content; }
+
+        .offers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+        .offer-card { background: #fff3e0; border: 2px dashed #ff5722; border-radius: 12px; padding: 15px; position: relative; }
+        .offer-badge { position: absolute; top: 10px; left: 10px; background: #e65100; color: #fff; padding: 3px 8px; font-size: 11px; border-radius: 5px; font-weight: bold; }
+
+        .categories-nav { display: flex; gap: 10px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px; }
+        .tab-btn { background: #e0e0e0; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: bold; white-space: nowrap; transition: 0.3s; }
+        .tab-btn.active, .tab-btn:hover { background: #ff5722; color: #fff; }
+        
+        .menu-grid { display: none; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 15px; }
+        .menu-grid.active { display: grid; }
+        .menu-item { background: #fff; border-radius: 12px; padding: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); display: flex; flex-direction: column; justify-content: space-between; border: 1px solid #eee; }
+        .price-row { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+        .price { font-weight: bold; color: #ff5722; font-size: 16px; }
+        .add-btn { background: #4caf50; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+
+        .price-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .price-table th, .price-table td { border: 1px solid #ddd; padding: 8px; text-align: center; font-size: 14px; }
+        .price-table th { background-color: #f2f2f2; }
+        .price-input { width: 80px; padding: 5px; text-align: center; border: 1px solid #ccc; border-radius: 4px; }
+        .save-prices-btn { background: #2196f3; color: #fff; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 15px; display: block; width: 100%; }
+
+        /* الفاتورة الجانبية */
+        .customer-details { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; }
+        .customer-details input, .customer-details select, .customer-details textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+        .customer-details textarea { resize: none; height: 50px; font-family: inherit; }
+        
+        .cart-items-container { flex: 1; overflow-y: auto; margin-bottom: 15px; border-bottom: 1px solid #eee; }
+        .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f9f9f9; font-size: 14px; }
+        
+        .cart-summary { font-size: 18px; font-weight: bold; display: flex; justify-content: space-between; margin-bottom: 15px; }
+        .cart-actions { display: flex; gap: 10px; }
+        .action-btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: #fff; font-size: 15px; }
+        .print-btn { background: #ff5722; }
+        .clear-btn { background: #9e9e9e; }
+
+        .offer-inputs-row { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .offer-inputs-row input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; flex: 1; min-width: 150px; }
+
+        /* تنسيق طباعة الفاتورة 210 ملي */
+        #printReceiptSection { display: none; }
+        @media print {
+            body * { visibility: hidden; }
+            #printReceiptSection, #printReceiptSection * { visibility: visible; }
+            #printReceiptSection { 
+                display: block !important; 
+                position: absolute; left: 0; top: 0; 
+                width: 210mm; padding: 10mm; 
+                background: #fff; color: #000; 
+                box-sizing: border-box; dir: rtl; 
+            }
+            .receipt-header { text-align: center; margin-bottom: 15px; }
+            .receipt-logo { font-size: 36px; font-weight: bold; color: #000; margin-bottom: 5px; text-transform: uppercase; }
+            .receipt-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+            .receipt-table th, .receipt-table td { border-bottom: 1px dashed #000; padding: 8px; text-align: right; font-size: 14px; }
+            .receipt-total { text-align: left; font-size: 20px; font-weight: bold; margin-top: 15px; }
+            .receipt-footer { text-align: center; margin-top: 25px; font-size: 12px; border-top: 1px dashed #000; padding-top: 8px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <header>
+            <h1>بايتس - Bite's</h1>
+            <div class="header-btns">
+                <button class="nav-btn" onclick="scrollToSection('offersPanel')">🎁 إضافة عروض</button>
+                <button class="nav-btn" onclick="scrollToSection('pricingPanel')">💰 تعديل الأسعار</button>
+                <a href="admin.html" class="nav-btn" style="background:#4caf50; color:#fff;">👁️ عرض سيستم الطلبات</a>
+            </div>
+        </header>
+
+        <div class="panel" id="offersPanel">
+            <h2>قسم العروض الحالية والخصومات</h2>
+            <div class="offer-inputs-row">
+                <input type="text" id="newOfferTitle" placeholder="اسم العرض (مثال: عرض الصحاب)">
+                <input type="text" id="newOfferDesc" placeholder="تفاصيل العرض (مثال: 2 كريب + بطاطس)">
+                <input type="number" id="newOfferPrice" placeholder="السعر الكلي بالعرض">
+                <button class="add-btn" style="padding: 8px 15px;" onclick="addNewOffer()">إضافة العرض للمنيو</button>
+            </div>
+            <div class="offers-grid" id="offersGridContainer"></div>
+        </div>
+
+        <div class="panel">
+            <h2>قائمة الطعام (المنيو)</h2>
+            <div class="categories-nav" id="categoriesNav"></div>
+            <div id="menuContainer"></div>
+        </div>
+
+        <div class="panel" id="pricingPanel">
+            <h2>قائمة تعديل وتغيير الأسعار المباشرة</h2>
+            <table class="price-table">
+                <thead>
+                    <tr>
+                        <th>الصنف</th>
+                        <th>القسم الرئيسي</th>
+                        <th>السعر الحالي (ج.م)</th>
+                        <th>تعديل السعر الجديد</th>
+                    </tr>
+                </thead>
+                <tbody id="pricingTableBody"></tbody>
+            </table>
+            <button class="save-prices-btn" onclick="saveAllUpdatedPrices()">حفظ وتحديث كافة الأسعار الجديدة بالفاتورة والمنيو</button>
+        </div>
+    </div>
+
+    <div class="sidebar-cart">
+        <h2>الفاتورة الجانبية</h2>
+        <div class="customer-details">
+            <input type="text" id="custName" placeholder="اسم العميل (اختياري)">
+            <select id="orderType" onchange="toggleDeliveryFields()">
+                <option value="delivery">توصيل للمنزل 🚚</option>
+                <option value="pickup">استلام من المطعم 🏪</option>
+            </select>
+            
+            <input type="text" id="custAddress" placeholder="العنوان بالتفصيل (مطلوب للتوصيل)">
+            <input type="text" id="deliveryBoy" placeholder="اسم طيار الديليفري (اختياري)">
+            
+            <div id="pickupFields" style="display: none; gap: 10px;">
+                <input type="text" id="pickupSlot1" placeholder="خانات الاستلام 1 (اختياري)">
+                <input type="text" id="pickupSlot2" placeholder="خانات الاستلام 2 (اختياري)">
+            </div>
+
+            <textarea id="orderNotes" placeholder="اكتب هنا أي تعليقات أو ملاحظات خاصة بالأوردر (مثال: حار، بدون مايونيز...)"></textarea>
+        </div>
+
+        <div class="cart-items-container" id="cartItems"></div>
+
+        <div class="cart-summary">
+            <span>الإجمالي:</span>
+            <span id="cartTotalText">0 جنيه</span>
+        </div>
+
+        <div class="cart-actions">
+            <button class="action-btn print-btn" onclick="processOrderAndPrint()">طباعة الفاتورة</button>
+            <button class="action-btn clear-btn" onclick="clearCart()">إفراغ السلة</button>
+        </div>
+    </div>
+
+    <div id="printReceiptSection"></div>
+
+    <script>
+        // --- CONFIGURATION FIREBASE ---
+        const firebaseConfig = { databaseURL: "https://YOUR_PROJECT_ID.firebaseio.com" };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let menuData = {
+            "Burger": [
+                { id: "b1", name: "كلاسيك برجر", price: 110, desc: "برجر، خس، طماطم، خيار مخلل" },
+                { id: "b2", name: "تشيز برجر", price: 120 },
+                { id: "b3", name: "جوكير برجر", price: 135 },
+                { id: "b4", name: "بايتس برجر", price: 155 },
+                { id: "b5", name: "بيف راش برجر", price: 140 }
+            ],
+            "Smash Burger": [
+                { id: "sb1", name: "سماش برجر سادة", price: 115 },
+                { id: "sb2", name: "دبل سماش برجر", price: 145 },
+                { id: "sb3", name: "تربل سماش برجر", price: 175 }
+            ],
+            "Meals": [
+                { id: "m1", name: "وجبة كفتة", price: 175 },
+                { id: "m2", name: "وجبة كرانشي", price: 165 },
+                { id: "m3", name: "وجبة كوردن بلو", price: 165 },
+                { id: "m4", name: "وجبة بانيه", price: 165 },
+                { id: "m5", name: "وجبة شيش", price: 165 },
+                { id: "m6", name: "وجبة صدور", price: 180 }
+            ],
+            "Mix Meals": [
+                { id: "mm1", name: "وجبة ميكس دبل", price: 190 },
+                { id: "mm2", name: "وجبة ميكس فراخ", price: 175 },
+                { id: "mm3", name: "وجبة ميكس لحوم", price: 190 },
+                { id: "mm4", name: "مكرونة تاشو بيف", price: 195 },
+                { id: "mm5", name: "وجبة تاشو فراخ", price: 195 },
+                { id: "mm6", name: "وجبة تاشو ميكس", price: 200 }
+            ],
+            "Pasta": [
+                { id: "p1", name: "مكرونة بشاميل", price: 125 },
+                { id: "p2", name: "نجرسكو تشيكن", price: 125 },
+                { id: "p3", name: "بنا استربس", price: 125 },
+                { id: "p4", name: "بنا كفته", price: 125 },
+                { id: "p5", name: "مكرونة ماك آند تشيز", price: 145 },
+                { id: "p6", name: "بنا بايتس", price: 145 }
+            ],
+            "Rizo": [
+                { id: "r1", name: "ريزو كرانشي", price: 110 },
+                { id: "r2", name: "ريزو بانيه", price: 85 },
+                { id: "r3", name: "ريزو كفته", price: 110 }
+            ],
+            "Rolls": [ // أسعار الرولز ثابتة بدون الـ 5 جنيه
+                { id: "roll1", name: "ملفوف بطاطس سادة", price: 25 },
+                { id: "roll2", name: "ملفوف بطاطس شيدر", price: 30 },
+                { id: "roll3", name: "ملفوف بطاطس موتزاريلا", price: 35 },
+                { id: "roll4", name: "ملفوف بطاطس كرانشي", price: 40 }
+            ],
+            "Snacks": [ // أسعار المقبلات ثابتة بدون الـ 5 جنيه
+                { id: "s1", name: "بطاطس سادة", price: 25 },
+                { id: "s2", name: "بطاطس شيدر", price: 40 },
+                { id: "s5", name: "كلوسلو", price: 20 },
+                { id: "s6", name: "أصابع موتزاريلا", price: 50 }
+            ],
+            "Chicken Crepe": [
+                { id: "chc1", name: "كريب بانيه", price: 85 },
+                { id: "chc2", name: "كريب سوبر كرانشي", price: 110 },
+                { id: "chc8", name: "كريب ميكس فراخ", price: 120 }
+            ],
+            "Meat Crepe": [
+                { id: "mc1", name: "كريب هوت دوج", price: 85 },
+                { id: "mc4", name: "كريب شاورما لحمة", price: 125 },
+                { id: "mc7", name: "كريب ميكس لحوم", price: 125 }
+            ]
+        };
+
+        let cart = [];
+
+        function initApp() {
+            renderMenuUI();
+            renderPricingTable();
+            loadOffersFromFirebase();
+        }
+
+        function renderMenuUI() {
+            const nav = document.getElementById('categoriesNav');
+            const container = document.getElementById('menuContainer');
+            nav.innerHTML = ''; container.innerHTML = '';
+            let first = true;
+
+            for (let category in menuData) {
+                let btn = document.createElement('button');
+                btn.className = `tab-btn ${first ? 'active' : ''}`;
+                btn.innerText = category === "Rolls" ? "رولز (Rolls) 🌯" : category;
+                btn.onclick = (e) => switchCategory(e, category);
+                nav.appendChild(btn);
+
+                let grid = document.createElement('div');
+                grid.className = `menu-grid ${first ? 'active' : ''}`;
+                grid.id = `cat-${category}`;
+
+                menuData[category].forEach(item => {
+                    let itemEl = document.createElement('div');
+                    itemEl.className = 'menu-item';
+                    itemEl.innerHTML = `
+                        <div class="item-info">
+                            <h3>${item.name}</h3>
+                            <p>${item.desc || ''}</p>
+                        </div>
+                        <div class="price-row">
+                            <span class="price">${item.price} ج.م</span>
+                            <button class="add-btn" onclick="addToCart('${item.id}', '${item.name}', ${item.price})">إضافة للسلة</button>
+                        </div>
+                    `;
+                    grid.appendChild(itemEl);
+                });
+                container.appendChild(grid);
+                first = false;
+            }
+        }
+
+        function renderPricingTable() {
+            const tableBody = document.getElementById('pricingTableBody');
+            tableBody.innerHTML = '';
+            for (let category in menuData) {
+                menuData[category].forEach(item => {
+                    let row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td><strong>${item.name}</strong></td>
+                        <td>${category}</td>
+                        <td>${item.price} ج.م</td>
+                        <td><input type="number" class="price-input" id="input-price-${item.id}" data-cat="${category}" data-id="${item.id}" placeholder="تعديل"></td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+        }
+
+        function saveAllUpdatedPrices() {
+            document.querySelectorAll('.price-input').forEach(input => {
+                const newPrice = parseFloat(input.value);
+                if (!isNaN(newPrice) && newPrice > 0) {
+                    const cat = input.getAttribute('data-cat');
+                    const itemId = input.getAttribute('data-id');
+                    let targetItem = menuData[cat].find(i => i.id === itemId);
+                    if (targetItem) targetItem.price = newPrice;
+                }
+            });
+            alert("تم تحديث أسعار المنيو بنجاح!");
+            renderMenuUI();
+            renderPricingTable();
+        }
+
+        function addNewOffer() {
+            const title = document.getElementById('newOfferTitle').value;
+            const desc = document.getElementById('newOfferDesc').value;
+            const price = parseFloat(document.getElementById('newOfferPrice').value);
+            if (!title || isNaN(price)) return alert("يرجى ملء اسم العرض والسعر!");
+
+            const offerData = { id: 'offer-' + Date.now(), name: title, desc: desc, price: price };
+            database.ref('offers').push(offerData).then(() => {
+                document.getElementById('newOfferTitle').value = '';
+                document.getElementById('newOfferDesc').value = '';
+                document.getElementById('newOfferPrice').value = '';
+            });
+        }
+
+        function loadOffersFromFirebase() {
+            database.ref('offers').on('value', snapshot => {
+                const grid = document.getElementById('offersGridContainer');
+                grid.innerHTML = '';
+                snapshot.forEach(childSnapshot => {
+                    const offer = childSnapshot.val();
+                    let card = document.createElement('div');
+                    card.className = 'offer-card';
+                    card.innerHTML = `
+                        <span class="offer-badge">عرض خصم</span>
+                        <h3>${offer.name}</h3>
+                        <p style="font-size:13px; color:#555; margin-bottom:10px;">${offer.desc || ''}</p>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-weight:bold; color:#e65100;">${offer.price} ج.م</span>
+                            <button class="add-btn" style="background:#e65100;" onclick="addToCart('${offer.id}', '${offer.name}', ${offer.price})">إضافة العرض</button>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            });
+        }
+
+        function addToCart(id, name, price) {
+            cart.push({ id, name, price });
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const cartItems = document.getElementById('cartItems');
+            const cartTotalText = document.getElementById('cartTotalText');
+            cartItems.innerHTML = '';
+            let total = 0;
+
+            cart.forEach((item, index) => {
+                total += item.price;
+                let div = document.createElement('div');
+                div.className = 'cart-item';
+                div.innerHTML = `
+                    <div><strong>${item.name}</strong><div>${item.price} ج.م</div></div>
+                    <button style="color:red; background:none; border:none; cursor:pointer; font-weight:bold;" onclick="removeFromCart(${index})">حذف</button>
+                `;
+                cartItems.appendChild(div);
+            });
+            cartTotalText.innerText = `${total} جنيه`;
+        }
+
+        function removeFromCart(index) { cart.splice(index, 1); updateCartUI(); }
+        function clearCart() { cart = []; updateCartUI(); }
+
+        function toggleDeliveryFields() {
+            const type = document.getElementById('orderType').value;
+            document.getElementById('custAddress').style.display = type === 'delivery' ? 'block' : 'none';
+            document.getElementById('deliveryBoy').style.display = type === 'delivery' ? 'block' : 'none';
+            document.getElementById('pickupFields').style.display = type === 'pickup' ? 'flex' : 'none';
+        }
+
+        function processOrderAndPrint() {
+            if (cart.length === 0) return alert("السلة فارغة!");
+            const name = document.getElementById('custName').value || "عميل نقدي";
+            const type = document.getElementById('orderType').value;
+            const address = document.getElementById('custAddress').value;
+            const delBoy = document.getElementById('deliveryBoy').value || "غير محدد";
+            const notes = document.getElementById('orderNotes').value || "بدون ملاحظات";
+            
+            if (type === 'delivery' && !address.trim()) return alert("العنوان مطلوب للتوصيل!");
+
+            let total = cart.reduce((sum, item) => sum + item.price, 0);
+            
+            const payload = {
+                customerName: name, type, 
+                address: type === 'delivery' ? address : '',
+                deliveryBoy: type === 'delivery' ? delBoy : '',
+                pickupDetails: type === 'pickup' ? { slot1: document.getElementById('pickupSlot1').value, slot2: document.getElementById('pickupSlot2').value } : null,
+                notes: notes,
+                items: cart, totalPrice: total, status: "قيد الانتظار", timestamp: new Date().toLocaleString('ar-EG')
+            };
+
+            // إرسال للسيستم والأدمن
+            database.ref('orders').push(payload).then(() => {
+                renderAndPrintReceipt(payload);
+                clearCart();
+                document.getElementById('orderNotes').value = '';
+                document.getElementById('custName').value = '';
+                document.getElementById('custAddress').value = '';
+                document.getElementById('deliveryBoy').value = '';
+            });
+        }
+
+        function renderAndPrintReceipt(order) {
+            const section = document.getElementById('printReceiptSection');
+            let itemsHtml = order.items.map(i => `<tr><td>${i.name}</td><td>1</td><td>${i.price} ج.م</td></tr>`).join('');
+            
+            section.innerHTML = `
+                <div class="receipt-header">
+                    <div class="receipt-logo">BITE'S</div>
+                    <h2>فاتورة طلب رقمية</h2>
+                    <p>التاريخ والوقت: ${order.timestamp}</p>
+                </div>
+                <hr style="border-top:1px dashed #000; margin:10px 0;">
+                <div style="font-size: 14px; line-height: 1.6;">
+                    <p><strong>العميل:</strong> ${order.customerName}</p>
+                    <p><strong>نوع الطلب:</strong> ${order.type === 'delivery' ? 'توصيل للمنزل 🚚' : 'استلام من المطعم 🏪'}</p>
+                    ${order.type === 'delivery' ? `<p><strong>العنوان:</strong> ${order.address}</p><p><strong>الطيار:</strong> ${order.deliveryBoy}</p>` : ''}
+                    ${order.type === 'pickup' ? `<p><strong>تفاصيل الاستلام:</strong> ${order.pickupDetails.slot1 || '-'} | ${order.pickupDetails.slot2 || '-'}</p>` : ''}
+                    <p><strong>التعليقات والملاحظات:</strong> <span style="background: #eee; padding:2px 5px;">${order.notes}</span></p>
+                </div>
+                <table class="receipt-table">
+                    <thead>
+                        <tr><th>الصنف</th><th>الكمية</th><th>السعر</th></tr>
+                    </thead>
+                    <tbody>${itemsHtml}</tbody>
+                </table>
+                <div class="receipt-total">الإجمالي: ${order.totalPrice} ج.م</div>
+                <div class="receipt-footer"><p>شكراً لتعاملكم مع بايتس - Bite's</p></div>
+            `;
+            
+            // فتح قائمة الطباعة بنجاح وبشكل فوري
+            setTimeout(() => {
+                window.print();
+            }, 500);
+        }
+
+        function switchCategory(e, category) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.menu-grid').forEach(g => g.classList.remove('active'));
+            e.target.classList.add('active');
+            document.getElementById(`cat-${category}`).classList.add('active');
+        }
+        function scrollToSection(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); }
+        window.onload = initApp;
+    </script>
+</body>
+</html>
